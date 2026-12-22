@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "890049862474",
+    "project_id": "ff-max-headshot-pro",
+    "storage_bucket": "ff-max-headshot-pro.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:890049862474:android:dfd86ba44924c9e2e47fb3",
+        "android_client_info": {
+          "package_name": "com.example.ff_max_headshot_pro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC2yxQGWIhvMYQp6ruT06de9-q2VH6-Ssc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
