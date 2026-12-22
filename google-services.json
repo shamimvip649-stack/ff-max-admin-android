@@ -23,25 +23,6 @@
           "other_platform_oauth_client": []
         }
       }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:890049862474:android:48c480e47b9ba246e47fb3",
-        "android_client_info": {
-          "package_name": "com.shamimvip.ffmaxadmin"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyC2yxQGWIhvMYQp6ruT06de9-q2VH6-Ssc"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
     }
   ],
   "configuration_version": "1"
