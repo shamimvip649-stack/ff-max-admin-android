@@ -418,69 +418,236 @@ class DashboardHome extends StatelessWidget {
   }
 }
 
-class CollectionPage extends StatelessWidget {
+class CollectionPage extends StatefulWidget {
   final String title;
   final String collection;
+  const CollectionPage({super.key, required this.title, required this.collection});
 
-  const CollectionPage({
-    super.key,
-    required this.title,
-    required this.collection,
-  });
+  @override
+  State<CollectionPage> createState() => _CollectionPageState();
+}
+
+class _CollectionPageState extends State<CollectionPage> {
+  bool get canAdd => widget.collection != 'users';
+
+  Future<void> editDocument(String id, {Map<String, dynamic>? existing}) async {
+    final data = existing ?? <String, dynamic>{};
+    final titleController = TextEditingController(
+      text: (data['title'] ?? data['name'] ?? '').toString(),
+    );
+    final detailController = TextEditingController(
+      text: (data['content'] ?? data['description'] ?? data['email'] ?? '').toString(),
+    );
+    final statusController = TextEditingController(text: (data['status'] ?? '').toString());
+    bool published = data['published'] == true;
+    bool active = data['active'] != false;
+
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(existing == null ? widget.title + ' যোগ করুন' : 'তথ্য সম্পাদনা'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                controller: titleController,
+                decoration: InputDecoration(
+                  labelText: widget.collection == 'users' ? 'নাম' : 'Title / Name',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: detailController,
+                minLines: 2,
+                maxLines: 5,
+                decoration: const InputDecoration(
+                  labelText: 'বিস্তারিত / Content / Email',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: statusController,
+                decoration: const InputDecoration(
+                  labelText: 'Status (ঐচ্ছিক)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (widget.collection == 'notices')
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('প্রকাশিত (Published)'),
+                  value: published,
+                  onChanged: (v) => setDialogState(() => published = v),
+                ),
+              if (widget.collection == 'premium_members')
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Active'),
+                  value: active,
+                  onChanged: (v) => setDialogState(() => active = v),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('বাতিল')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('সংরক্ষণ')),
+          ],
+        ),
+      ),
+    );
+
+    if (save == true) {
+      final heading = titleController.text.trim();
+      final detail = detailController.text.trim();
+      if (heading.isEmpty && detail.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Title বা বিস্তারিত লিখুন।')),
+        );
+      } else {
+        final values = <String, dynamic>{'updatedAt': FieldValue.serverTimestamp()};
+        if (heading.isNotEmpty) {
+          if (widget.collection == 'users') {
+            values['name'] = heading;
+          } else {
+            values['title'] = heading;
+            values['name'] = heading;
+          }
+        }
+        if (detail.isNotEmpty && widget.collection != 'users') {
+          values['content'] = detail;
+          values['description'] = detail;
+        }
+        if (statusController.text.trim().isNotEmpty && widget.collection != 'users') {
+          values['status'] = statusController.text.trim();
+        }
+        if (widget.collection == 'notices') values['published'] = published;
+        if (widget.collection == 'premium_members') values['active'] = active;
+
+        try {
+          final collectionRef = FirebaseFirestore.instance.collection(widget.collection);
+          if (existing == null) {
+            values['createdAt'] = FieldValue.serverTimestamp();
+            await collectionRef.add(values);
+          } else {
+            await collectionRef.doc(id).update(values);
+          }
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('সফলভাবে সংরক্ষণ হয়েছে।')),
+            );
+          }
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('সংরক্ষণ হয়নি: ' + e.toString())),
+            );
+          }
+        }
+      }
+    }
+    titleController.dispose();
+    detailController.dispose();
+    statusController.dispose();
+  }
+
+  Future<void> deleteDocument(String id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('তথ্য মুছে ফেলবেন?'),
+        content: const Text('এই কাজটি ফিরিয়ে আনা যাবে না।'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('না')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('মুছে ফেলুন'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await FirebaseFirestore.instance.collection(widget.collection).doc(id).delete();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('মুছে ফেলা হয়েছে।')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('মুছতে সমস্যা হয়েছে: ' + e.toString())),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection(collection)
-          .limit(50)
-          .snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
-        if (snapshot.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text('তথ্য লোড করা যায়নি:\n${snapshot.error}'),
-            ),
-          );
-        }
-
-        final docs = snapshot.data?.docs ?? [];
-
-        if (docs.isEmpty) {
-          return Center(
-            child: Text('$title তালিকায় এখনো কোনো তথ্য নেই।'),
-          );
-        }
-
-        return ListView.builder(
-          padding: const EdgeInsets.all(12),
-          itemCount: docs.length,
-          itemBuilder: (context, index) {
-            final doc = docs[index];
-            final data = doc.data();
-
-            return Card(
-              child: ListTile(
-                leading: const Icon(Icons.description, color: Colors.green),
-                title: Text(
-                  (data['name'] ??
-                          data['email'] ??
-                          data['title'] ??
-                          doc.id)
-                      .toString(),
-                ),
-                subtitle: Text('Document ID: ${doc.id}'),
-                isThreeLine: false,
+    return Scaffold(
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection(widget.collection).limit(100).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text('তথ্য লোড করা যায়নি:\n' + snapshot.error.toString()),
               ),
             );
-          },
-        );
-      },
+          }
+          final docs = snapshot.data?.docs ?? [];
+          if (docs.isEmpty) {
+            return Center(child: Text(widget.title + ' তালিকায় এখনো কোনো তথ্য নেই।'));
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: docs.length,
+            itemBuilder: (context, index) {
+              final doc = docs[index];
+              final data = doc.data();
+              final heading = (data['name'] ?? data['title'] ?? data['email'] ?? doc.id).toString();
+              final detail = (data['content'] ?? data['description'] ?? data['email'] ?? '').toString();
+              return Card(
+                child: ListTile(
+                  leading: const Icon(Icons.description, color: Colors.green),
+                  title: Text(heading),
+                  subtitle: Text(
+                    detail.isEmpty ? 'Document ID: ' + doc.id : detail + '\nID: ' + doc.id,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  isThreeLine: detail.isNotEmpty,
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (choice) {
+                      if (choice == 'edit') editDocument(doc.id, existing: data);
+                      if (choice == 'delete') deleteDocument(doc.id);
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Edit / সম্পাদনা')),
+                      PopupMenuItem(value: 'delete', child: Text('Delete / মুছুন')),
+                    ],
+                  ),
+                  onTap: () => editDocument(doc.id, existing: data),
+                ),
+              );
+            },
+          );
+        },
+      ),
+      floatingActionButton: canAdd
+          ? FloatingActionButton.extended(
+              onPressed: () => editDocument(''),
+              icon: const Icon(Icons.add),
+              label: const Text('নতুন যোগ করুন'),
+            )
+          : null,
     );
   }
 }

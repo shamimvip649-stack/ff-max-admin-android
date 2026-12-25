@@ -7,6 +7,11 @@ on:
       - 'lib/**'
       - 'pubspec.yaml'
       - '.github/workflows/build-apk.yml'
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/build-apk.yml'
 
 jobs:
   build:
