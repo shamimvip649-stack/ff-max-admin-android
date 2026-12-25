@@ -7,15 +7,11 @@ on:
       - 'lib/**'
       - 'pubspec.yaml'
       - '.github/workflows/build-apk.yml'
-      - 'firestore.rules'
   pull_request:
-    branches:
-      - main
     paths:
       - 'lib/**'
       - 'pubspec.yaml'
       - '.github/workflows/build-apk.yml'
-      - 'firestore.rules'
 
 jobs:
   build:
