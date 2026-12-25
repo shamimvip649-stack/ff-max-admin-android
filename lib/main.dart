@@ -515,15 +515,11 @@ class _CollectionPageState extends State<CollectionPage> {
             values['name'] = heading;
           }
         }
-        if (detail.isNotEmpty) {
-          if (widget.collection == 'users') {
-            values['email'] = detail;
-          } else {
-            values['content'] = detail;
-            values['description'] = detail;
-          }
+        if (detail.isNotEmpty && widget.collection != 'users') {
+          values['content'] = detail;
+          values['description'] = detail;
         }
-        if (statusController.text.trim().isNotEmpty) {
+        if (statusController.text.trim().isNotEmpty && widget.collection != 'users') {
           values['status'] = statusController.text.trim();
         }
         if (widget.collection == 'notices') values['published'] = published;
