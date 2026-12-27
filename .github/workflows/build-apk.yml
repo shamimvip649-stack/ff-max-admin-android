@@ -42,32 +42,46 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          settings = Path("android/settings.gradle")
-          app = Path("android/app/build.gradle")
+          def find_file(*names):
+              for name in names:
+                  path = Path(name)
+                  if path.exists():
+                      return path
+              raise FileNotFoundError("Could not find any of: " + ", ".join(names))
+
+          settings = find_file("android/settings.gradle", "android/settings.gradle.kts")
+          app = find_file("android/app/build.gradle", "android/app/build.gradle.kts")
+          kotlin_dsl = settings.suffix == ".kts"
 
           s = settings.read_text()
           a = app.read_text()
 
-          if 'com.google.gms.google-services' not in s:
-              s = s.replace(
-                  'plugins {',
-                  'plugins {\\n    id "com.google.gms.google-services" version "4.4.2" apply false',
-                  1
+          if "com.google.gms.google-services" not in s:
+              plugin_line = (
+                  '    id("com.google.gms.google-services") version "4.4.2" apply false'
+                  if kotlin_dsl else
+                  '    id "com.google.gms.google-services" version "4.4.2" apply false'
               )
-          if 'com.google.gms.google-services' not in a:
-              a = a.replace(
-                  'plugins {',
-                  'plugins {\\n    id "com.google.gms.google-services"',
-                  1
+              if "plugins {" not in s:
+                  raise RuntimeError(f"No plugins block found in {settings}")
+              s = s.replace("plugins {", "plugins {\n" + plugin_line, 1)
+
+          if "com.google.gms.google-services" not in a:
+              plugin_line = (
+                  '    id("com.google.gms.google-services")'
+                  if app.suffix == ".kts" else
+                  '    id "com.google.gms.google-services"'
               )
+              if "plugins {" not in a:
+                  raise RuntimeError(f"No plugins block found in {app}")
+              a = a.replace("plugins {", "plugins {\n" + plugin_line, 1)
 
           settings.write_text(s)
           app.write_text(a)
-
-          print("Updated settings.gradle and app/build.gradle")
+          print(f"Firebase plugin configured in {settings} and {app}")
           print("--- settings.gradle ---")
           print(s)
-          print("--- app/build.gradle ---")
+          print("--- app build file ---")
           print(a)
           PY
 
