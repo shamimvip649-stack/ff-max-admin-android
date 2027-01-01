@@ -362,7 +362,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
         ),
       ),
       body: selectedIndex == 0
-          ? const DashboardHome()
+          ? DashboardHome(onOpen: (index) => setState(() => selectedIndex = index))
           : CollectionPage(
               title: titles[selectedIndex],
               collection: collections[selectedIndex],
@@ -372,115 +372,200 @@ class _AdminDashboardState extends State<AdminDashboard> {
 }
 
 class DashboardHome extends StatelessWidget {
-  const DashboardHome({super.key});
+  final ValueChanged<int> onOpen;
+  const DashboardHome({super.key, required this.onOpen});
 
   @override
   Widget build(BuildContext context) {
     final items = [
-      ['Users', 'users', Icons.people],
-      ['Premium Members', 'premium_members', Icons.workspace_premium],
-      ['Training Content', 'training_content', Icons.school],
-      ['Notices', 'notices', Icons.notifications],
+      ['Users', 'users', Icons.people, 1],
+      ['Premium Members', 'premium_members', Icons.workspace_premium, 2],
+      ['Training Content', 'training_content', Icons.school, 3],
+      ['Notices', 'notices', Icons.notifications, 4],
+      ['App Settings', 'app_settings', Icons.settings, 5],
     ];
-
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'Welcome, Admin!',
-          style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-        ),
+        const Text('Welcome, Admin!', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         const Text('FF MAX HEADSHOT PRO Management Panel'),
         const SizedBox(height: 20),
         for (final item in items)
-          Card(
-            child: ListTile(
-              leading: Icon(item[2] as IconData,
-                  color: Colors.green, size: 32),
-              title: Text(item[0] as String),
-              subtitle: Text('Firestore: ${item[1]}'),
-              trailing: const Icon(Icons.arrow_forward_ios),
-            ),
-          ),
+          Card(child: ListTile(
+            onTap: () => onOpen(item[3] as int),
+            leading: Icon(item[2] as IconData, color: Colors.green, size: 32),
+            title: Text(item[0] as String),
+            subtitle: Text('Firestore: \${item[1]}'),
+            trailing: const Icon(Icons.arrow_forward_ios),
+          )),
         const SizedBox(height: 16),
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Admin Panel Status: Connected UI\n'
-              'Data editing: Coming in next update',
-            ),
-          ),
-        ),
+        const Card(child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('Firebase data is shown below. Use each section to add, edit and delete Firestore documents.'),
+        )),
       ],
     );
   }
 }
 
-class CollectionPage extends StatelessWidget {
+class CollectionPage extends StatefulWidget {
   final String title;
   final String collection;
+  const CollectionPage({super.key, required this.title, required this.collection});
+  @override
+  State<CollectionPage> createState() => _CollectionPageState();
+}
 
-  const CollectionPage({
-    super.key,
-    required this.title,
-    required this.collection,
-  });
+class _CollectionPageState extends State<CollectionPage> {
+  bool saving = false;
+
+  Future<void> editDocument({String? id, Map<String, dynamic>? initial}) async {
+    final fields = <String>['name', 'title', 'email', 'role', 'status', 'content', 'body', 'value', 'price'];
+    final controllers = <String, TextEditingController>{};
+    for (final key in fields) {
+      controllers[key] = TextEditingController(text: initial?[key]?.toString() ?? '');
+    }
+    bool active = initial?['active'] == true;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(id == null ? 'Add \${widget.title}' : 'Edit \${widget.title}'),
+          content: SizedBox(width: 420, child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final key in fields)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: TextField(
+                    controller: controllers[key],
+                    maxLines: key == 'content' || key == 'body' ? 4 : 1,
+                    decoration: InputDecoration(labelText: key.toUpperCase(), border: const OutlineInputBorder()),
+                  ),
+                ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Active'),
+                value: active,
+                onChanged: (v) => setDialogState(() => active = v),
+              ),
+            ]),
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('CANCEL')),
+            FilledButton(
+              onPressed: saving ? null : () async {
+                setState(() => saving = true);
+                final data = <String, dynamic>{};
+                for (final entry in controllers.entries) {
+                  if (entry.value.text.trim().isNotEmpty) data[entry.key] = entry.value.text.trim();
+                }
+                data['active'] = active;
+                data['updatedAt'] = FieldValue.serverTimestamp();
+                try {
+                  final ref = FirebaseFirestore.instance.collection(widget.collection);
+                  if (id == null) {
+                    data['createdAt'] = FieldValue.serverTimestamp();
+                    await ref.add(data);
+                  } else {
+                    await ref.doc(id).set(data, SetOptions(merge: true));
+                  }
+                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved successfully')));
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Save failed: $e')));
+                } finally {
+                  if (mounted) setState(() => saving = false);
+                }
+              },
+              child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator()) : const Text('SAVE'),
+            ),
+          ],
+        ),
+      ),
+    );
+    for (final controller in controllers.values) { controller.dispose(); }
+  }
+
+  Future<void> deleteDocument(String id) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete document?'),
+        content: Text('Document $id will be deleted from \${widget.collection}.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('CANCEL')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('DELETE'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await FirebaseFirestore.instance.collection(widget.collection).doc(id).delete();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Deleted')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection(collection)
-          .limit(50)
-          .snapshots(),
+  Widget build(BuildContext context) => Scaffold(
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: () => editDocument(),
+      icon: const Icon(Icons.add),
+      label: const Text('ADD'),
+    ),
+    body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection(widget.collection).limit(100).snapshots(),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
-        if (snapshot.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text('তথ্য লোড করা যায়নি:\n${snapshot.error}'),
-            ),
-          );
-        }
-
+        if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text('তথ্য লোড করা যায়নি:\\n\${snapshot.error}'),
+        ));
         final docs = snapshot.data?.docs ?? [];
-
-        if (docs.isEmpty) {
-          return Center(
-            child: Text('$title তালিকায় এখনো কোনো তথ্য নেই।'),
-          );
-        }
-
+        if (docs.isEmpty) return Center(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.inbox_outlined, size: 56, color: Colors.white54),
+            const SizedBox(height: 12),
+            Text('\${widget.title} তালিকায় এখনো কোনো তথ্য নেই।'),
+            const SizedBox(height: 12),
+            FilledButton.icon(onPressed: () => editDocument(), icon: const Icon(Icons.add), label: const Text('প্রথম তথ্য যোগ করুন')),
+          ],
+        ));
         return ListView.builder(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
           itemCount: docs.length,
           itemBuilder: (context, index) {
             final doc = docs[index];
             final data = doc.data();
-
-            return Card(
-              child: ListTile(
-                leading: const Icon(Icons.description, color: Colors.green),
-                title: Text(
-                  (data['name'] ??
-                          data['email'] ??
-                          data['title'] ??
-                          doc.id)
-                      .toString(),
-                ),
-                subtitle: Text('Document ID: ${doc.id}'),
-                isThreeLine: false,
+            final heading = (data['name'] ?? data['title'] ?? data['email'] ?? doc.id).toString();
+            final details = data.entries.where((e) => !['updatedAt', 'createdAt'].contains(e.key))
+                .map((e) => '\${e.key}: \${e.value}').take(4).join('\\n');
+            return Card(child: ListTile(
+              leading: const Icon(Icons.description, color: Colors.green),
+              title: Text(heading),
+              subtitle: Text(details.isEmpty ? 'Document ID: \${doc.id}' : details),
+              isThreeLine: true,
+              trailing: PopupMenuButton<String>(
+                onSelected: (action) {
+                  if (action == 'edit') editDocument(id: doc.id, initial: data);
+                  if (action == 'delete') deleteDocument(doc.id);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
               ),
-            );
+            ));
           },
         );
       },
-    );
-  }
+    ),
+  );
 }
